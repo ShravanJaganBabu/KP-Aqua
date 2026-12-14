@@ -1,0 +1,17 @@
+node_modules/
+dist/
+frontend/node_modules/
+frontend/dist/
+backend/node_modules/
+backend/dist/
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+backend/.env
+backend/.env.local
+*.log
+.DS_Store
+Thumbs.db
+tsconfig.zip
