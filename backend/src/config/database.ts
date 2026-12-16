@@ -1,3 +1,4 @@
+import dns from 'node:dns'
 import mongoose from 'mongoose'
 import { env, redactMongoUri } from './environment.js'
 
@@ -89,17 +90,35 @@ export async function connectDatabase(
   lastAttemptAt = Date.now()
 
   inFlightConnect = (async () => {
+    const connectOpts = {
+      maxPoolSize: 10,
+      minPoolSize: 1,
+      serverSelectionTimeoutMS: timeoutMs,
+      socketTimeoutMS: 20000,
+    }
     try {
-      await mongoose.connect(uri, {
-        maxPoolSize: 10,
-        minPoolSize: 1,
-        serverSelectionTimeoutMS: timeoutMs,
-        socketTimeoutMS: 20000,
-      })
+      await mongoose.connect(uri, connectOpts)
       lastErrorMessage = null
       return true
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown MongoDB connection error'
+      // Some Windows/ISP resolvers refuse DNS SRV queries for mongodb+srv:// URIs; retry once with public DNS
+      if (uri.startsWith('mongodb+srv://') && /querySrv\s+ECONNREFUSED/i.test(message)) {
+        try {
+          dns.setServers(['8.8.8.8', '1.1.1.1'])
+          await mongoose.connect(uri, connectOpts)
+          lastErrorMessage = null
+          return true
+        } catch (retryError) {
+          const retryMsg =
+            retryError instanceof Error ? retryError.message : 'Unknown MongoDB connection error'
+          lastErrorMessage = retryMsg
+          if (env.nodeEnv !== 'test') {
+            console.error(`[DB] Connection failed (${redactMongoUri(uri)}): ${retryMsg}`)
+          }
+          return false
+        }
+      }
       lastErrorMessage = message
       if (env.nodeEnv !== 'test') {
         console.error(`[DB] Connection failed (${redactMongoUri(uri)}): ${message}`)

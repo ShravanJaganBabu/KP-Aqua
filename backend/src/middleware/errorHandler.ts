@@ -11,6 +11,8 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): Response {
+  res.setHeader('Cache-Control', 'no-store')
+
   if (err instanceof AppError) {
     return sendError(res, {
       statusCode: err.statusCode,
