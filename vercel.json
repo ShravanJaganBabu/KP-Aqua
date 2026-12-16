@@ -11,7 +11,7 @@
       "root": "backend",
       "framework": "express",
       "entrypoint": "src/index.ts",
-      "buildCommand": ""
+      "buildCommand": "true"
     }
   },
   "rewrites": [
