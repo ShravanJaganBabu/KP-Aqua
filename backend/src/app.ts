@@ -29,25 +29,41 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }),
   )
 
-  // Strict CORS policy
-  const corsOptions: CorsOptions = {
-    origin(origin, callback) {
-      // Allow non-browser clients (health checks, curl, server-to-server) with no Origin header
-      if (!origin) {
-        callback(null, true)
-        return
-      }
-      if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
-        callback(null, true)
-        return
-      }
-      callback(new Error('CORS_ORIGIN_NOT_ALLOWED'))
-    },
-    methods: ['GET', 'HEAD', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Accept', 'Accept-Language'],
-    maxAge: 86400,
-  }
-  app.use(cors(corsOptions))
+  // Strict CORS policy (allows configured origins + same-host requests on Vercel Services)
+  app.use((req, res, next) => {
+    const requestHost = (req.headers['x-forwarded-host'] || req.headers.host || '')
+      .toString()
+      .split(',')[0]
+      .trim()
+      .toLowerCase()
+
+    const corsOptions: CorsOptions = {
+      origin(origin, callback) {
+        // Allow non-browser clients (health checks, curl, server-to-server) with no Origin header
+        if (!origin) {
+          callback(null, true)
+          return
+        }
+        if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+          callback(null, true)
+          return
+        }
+        try {
+          if (requestHost && new URL(origin).host.toLowerCase() === requestHost) {
+            callback(null, true)
+            return
+          }
+        } catch {
+          // Invalid Origin header falls through to rejection
+        }
+        callback(new Error('CORS_ORIGIN_NOT_ALLOWED'))
+      },
+      methods: ['GET', 'HEAD', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Accept', 'Accept-Language'],
+      maxAge: 86400,
+    }
+    cors(corsOptions)(req, res, next)
+  })
 
   // Gzip/Brotli response compression for fast mobile data delivery
   app.use(compression({ threshold: 512 }))

@@ -38,6 +38,7 @@ export interface AppEnvironment {
   appVersion: string
   mongodbUri: string
   mongodbType: 'atlas' | 'local'
+  mongodbConfigured: boolean
   corsOrigins: string[]
   rateLimitWindowMs: number
   rateLimitMaxRequests: number
@@ -70,14 +71,26 @@ export function loadEnvironment(rawEnv: NodeJS.ProcessEnv = process.env): AppEnv
   }
 
   const data = parsed.data
+  const mongodbConfigured = data.NODE_ENV !== 'production' || Boolean(rawEnv.MONGODB_URI?.trim())
 
-  if (data.NODE_ENV === 'production' && !rawEnv.MONGODB_URI) {
-    throw new Error('MONGODB_URI is required in production environment.')
+  if (!mongodbConfigured) {
+    console.error(
+      '[ENV] MONGODB_URI is not set in production. API will run in degraded mode (503) until MONGODB_URI is configured.',
+    )
   }
 
   const corsOrigins = data.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean)
+
+  for (const vercelHost of [rawEnv.VERCEL_URL, rawEnv.VERCEL_PROJECT_PRODUCTION_URL]) {
+    if (vercelHost?.trim()) {
+      const origin = vercelHost.startsWith('http') ? vercelHost.trim() : `https://${vercelHost.trim()}`
+      if (!corsOrigins.includes(origin)) {
+        corsOrigins.push(origin)
+      }
+    }
+  }
 
   const mongodbType: 'atlas' | 'local' = data.MONGODB_URI.startsWith('mongodb+srv://')
     ? 'atlas'
@@ -89,6 +102,7 @@ export function loadEnvironment(rawEnv: NodeJS.ProcessEnv = process.env): AppEnv
     appVersion: data.APP_VERSION,
     mongodbUri: data.MONGODB_URI,
     mongodbType,
+    mongodbConfigured,
     corsOrigins,
     rateLimitWindowMs: data.RATE_LIMIT_WINDOW_MS,
     rateLimitMaxRequests: data.RATE_LIMIT_MAX_REQUESTS,

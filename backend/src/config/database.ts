@@ -75,6 +75,11 @@ export async function connectDatabase(
     return true
   }
 
+  if (!env.mongodbConfigured && uri === env.mongodbUri) {
+    lastErrorMessage = 'MONGODB_URI environment variable is not configured in production'
+    return false
+  }
+
   if (inFlightConnect) {
     return inFlightConnect
   }
